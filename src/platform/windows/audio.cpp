@@ -17,7 +17,37 @@
 
 // platform includes
 #include <Audioclient.h>
-#include <audioclientactivationparams.h>
+#if __has_include(<audioclientactivationparams.h>)
+  #include <audioclientactivationparams.h>
+#else
+  // Fallback for MSYS2 / MinGW-w64 toolchains that do not ship Windows 10 SDK 20348+ headers.
+  // Exact ABI definitions matching Microsoft's audioclientactivationparams.h.
+  #ifndef VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK
+    #define VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK L"VAD\\Process_Loopback"
+  #endif
+
+  enum AUDIOCLIENT_ACTIVATION_TYPE {
+    AUDIOCLIENT_ACTIVATION_TYPE_DEFAULT = 0,
+    AUDIOCLIENT_ACTIVATION_TYPE_PROCESS_LOOPBACK = 1,
+  };
+
+  enum PROCESS_LOOPBACK_MODE {
+    PROCESS_LOOPBACK_MODE_INCLUDE_TARGET_PROCESS_TREE = 0,
+    PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE = 1,
+  };
+
+  struct AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS {
+    DWORD TargetProcessId;
+    PROCESS_LOOPBACK_MODE ProcessLoopbackMode;
+  };
+
+  struct AUDIOCLIENT_ACTIVATION_PARAMS {
+    AUDIOCLIENT_ACTIVATION_TYPE ActivationType;
+    union {
+      AUDIOCLIENT_PROCESS_LOOPBACK_PARAMS ProcessLoopbackParams;
+    };
+  };
+#endif
 #include <avrt.h>
 #include <mmdeviceapi.h>
 #include <newdev.h>
@@ -431,9 +461,15 @@ namespace platf::audio {
       if (!ppv) {
         return E_POINTER;
       }
-      if (riid == __uuidof(IUnknown) || riid == __uuidof(IActivateAudioInterfaceCompletionHandler)) {
+      static constexpr IID k_iid_activate_handler {
+        0x41D949AB, 0x9862, 0x444A, {0x80, 0xF6, 0xC2, 0x61, 0x33, 0x4D, 0xA5, 0xEB}
+      };
+      static constexpr IID k_iid_agile_object {
+        0x94EA2B94, 0xE9CC, 0x49E0, {0xC0, 0xFF, 0xEE, 0x64, 0xCA, 0x8F, 0x5B, 0x90}
+      };
+      if (riid == IID_IUnknown || riid == k_iid_activate_handler) {
         *ppv = static_cast<IActivateAudioInterfaceCompletionHandler *>(this);
-      } else if (riid == __uuidof(IAgileObject)) {
+      } else if (riid == k_iid_agile_object) {
         *ppv = static_cast<IAgileObject *>(this);
       } else {
         *ppv = nullptr;
@@ -490,7 +526,7 @@ namespace platf::audio {
     util::safe_ptr<IActivateAudioInterfaceAsyncOperation, &Release<IActivateAudioInterfaceAsyncOperation>> async_op;
     HRESULT hr = ActivateAudioInterfaceAsync(
       VIRTUAL_AUDIO_DEVICE_PROCESS_LOOPBACK,
-      __uuidof(IAudioClient),
+      IID_IAudioClient,
       &activate_params,
       raw_handler,
       &async_op
