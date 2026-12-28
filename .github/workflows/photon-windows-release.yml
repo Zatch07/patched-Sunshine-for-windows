@@ -1,0 +1,56 @@
+name: Build Patched Sunshine for Photon (Windows)
+
+on:
+  push:
+    branches: ["master", "main"]
+    paths:
+      - "src/config.h"
+      - "src/config.cpp"
+      - "src/platform/windows/audio.cpp"
+      - ".github/workflows/photon-windows-release.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build_windows:
+    uses: ./.github/workflows/ci-windows.yml
+    with:
+      publish_release: "false"
+      release_commit: ${{ github.sha }}
+      release_version: "0.4.16-photon"
+
+  publish_release:
+    needs: build_windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download built Windows installer and AMD64 artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: build-Windows-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: List release assets
+        run: ls -lh release-assets
+
+      - name: Publish photon-win-latest GitHub Release
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: photon-win-latest
+          name: "Patched Sunshine for Photon (Windows WASAPI Process Loopback)"
+          body: |
+            Patched Windows build of Sunshine adding `excluded_audio_pid` support via
+            Windows 10 2004+ / Windows 11 WASAPI Process Loopback (`PROCESS_LOOPBACK_MODE_EXCLUDE_TARGET_PROCESS_TREE`).
+
+            Used optionally by [Photon](https://github.com/Zatch07/photon) for zero-driver per-app stream audio muting (e.g. excluding Discord from streams while keeping voice chat audible locally).
+          files: |
+            release-assets/Sunshine-Windows-installer.exe
+            release-assets/Sunshine-Windows-AMD64-portable.zip
+            release-assets/*AMD64*.zip
+          fail_on_unmatched_files: false
