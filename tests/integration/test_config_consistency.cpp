@@ -369,7 +369,8 @@ TEST_F(ConfigConsistencyTest, AllConfigOptionsExistInAllFiles) {
 
   // Options that are internal/special and shouldn't be in UI/docs
   const std::set<std::string, std::less<>> internalOptions = {
-    "flags"  // Internal config flags, not user-configurable
+    "flags",  // Internal config flags, not user-configurable
+    "excluded_audio_pid"  // Internal Photon option for Windows WASAPI Process Loopback
   };
 
   std::vector<std::string> missingFromFiles;
